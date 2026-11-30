@@ -68,6 +68,19 @@ class TestSavings(RanchiCommon):
         again = self.env['ranchi.savings.rate'].accrue_interest(self.company, period_end)
         self.assertFalse(again)
 
+    def test_balance_after_is_running_balance(self):
+        first = self._deposit(self.member, 1000.0)
+        second = self._deposit(self.member, 500.0)
+        cancelled = self._deposit(self.member, 200.0)
+        cancelled.action_cancel()
+        third = self.env['ranchi.savings.transaction'].create({
+            'member_id': self.member.id, 'company_id': self.company.id, 'amount': 300.0,
+            'type': 'withdrawal', 'journal_id': self.bank_journal.id})
+        third.action_post()
+        txs = first | second | cancelled | third
+        txs.invalidate_recordset(['balance_after'])
+        self.assertEqual(txs.mapped('balance_after'), [1000.0, 1500.0, 0.0, 1200.0])
+
     def test_cancel_reverses_move(self):
         tx = self._deposit(self.member, 300.0)
         tx.action_cancel()

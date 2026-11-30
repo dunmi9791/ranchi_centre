@@ -13,6 +13,8 @@
                 <field name="origin" optional="show"/>
                 <field name="amount"/>
                 <field name="signed_amount" sum="Net"/>
+                <field name="balance_after" string="Balance After" optional="show"
+                       invisible="state != 'posted' or type == 'hold'"/>
                 <field name="journal_id" optional="hide"/>
                 <field name="note" optional="hide"/>
                 <field name="company_id" groups="base.group_multi_company" optional="hide"/>

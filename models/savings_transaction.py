@@ -77,14 +77,25 @@ class RanchiSavingsTransaction(models.Model):
                 tx.signed_amount = -tx.amount
 
     def _compute_balance_after(self):
-        for tx in self:
-            if tx.state != 'posted' or tx.type == 'hold':
-                tx.balance_after = 0.0
-                continue
-            later = self.search([
-                ('member_id', '=', tx.member_id.id), ('state', '=', 'posted'), ('type', '!=', 'hold'),
-                '|', ('date', '>', tx.date), '&', ('date', '=', tx.date), ('id', '>', tx.id)])
-            tx.balance_after = tx.member_id.savings_balance - sum(later.mapped('signed_amount'))
+        """Member's savings balance right after this transaction.
+
+        Anchored on the accounting balance (which may hold opening balances that have no
+        transaction) and walked back newest-first, one search per member rather than per row,
+        so the list view stays cheap.
+        """
+        counted = self.filtered(lambda tx: tx.id and tx.state == 'posted' and tx.type != 'hold')
+        (self - counted).balance_after = 0.0
+        after = {}
+        for member in counted.member_id:
+            history = self.search_fetch(
+                [('member_id', '=', member.id), ('state', '=', 'posted'), ('type', '!=', 'hold')],
+                ['signed_amount'], order='date desc, id desc')
+            balance = member.savings_balance
+            for tx in history:
+                after[tx.id] = balance
+                balance -= tx.signed_amount
+        for tx in counted:
+            tx.balance_after = after.get(tx.id, 0.0)
 
     @api.constrains('amount')
     def _check_amount(self):
